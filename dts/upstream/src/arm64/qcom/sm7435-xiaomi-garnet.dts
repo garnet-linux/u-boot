@@ -1,0 +1,433 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Minimal U-Boot device tree. Do not pass this one to Linux. */
+/dts-v1/;
+
+#include <dt-bindings/clock/qcom,gcc-sm7435.h>
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/linux-event-codes.h>
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/spmi/spmi.h>
+
+/ {
+	model = "Xiaomi Redmi Note 13 Pro 5G";
+	compatible = "xiaomi,garnet", "qcom,sm7435";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		framebuffer@b8000000 {
+			compatible = "simple-framebuffer";
+			reg = <0x0 0xb8000000 0x0 (1220 * 2712 * 4)>;
+			width = <1220>;
+			height = <2712>;
+			stride = <(1220 * 4)>;
+			format = "a8r8g8b8";
+		};
+	};
+
+	/* filled from the ABL device tree */
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x0>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		hyp_mem: hyp@80000000 {
+			reg = <0x0 0x80000000 0x0 0x600000>;
+			no-map;
+		};
+
+		xbl_dtlog_mem: xbl-dtlog@80600000 {
+			reg = <0x0 0x80600000 0x0 0x40000>;
+			no-map;
+		};
+
+		aop_image_mem: aop-image@80800000 {
+			reg = <0x0 0x80800000 0x0 0x60000>;
+			no-map;
+		};
+
+		aop_cmd_db_mem: aop-cmd-db@80860000 {
+			compatible = "qcom,cmd-db";
+			reg = <0x0 0x80860000 0x0 0x20000>;
+			no-map;
+		};
+
+		aop_config_mem: aop-config@80880000 {
+			reg = <0x0 0x80880000 0x0 0x20000>;
+			no-map;
+		};
+
+		tme_crash_dump_mem: tme-crash-dump@808a0000 {
+			reg = <0x0 0x808a0000 0x0 0x40000>;
+			no-map;
+		};
+
+		tme_log_mem: tme-log@808e0000 {
+			reg = <0x0 0x808e0000 0x0 0x4000>;
+			no-map;
+		};
+
+		uefi_log_mem: uefi-log@808e4000 {
+			reg = <0x0 0x808e4000 0x0 0x10000>;
+			no-map;
+		};
+
+		smem_mem: smem@80900000 {
+			reg = <0x0 0x80900000 0x0 0x200000>;
+			no-map;
+		};
+
+		cpucp_fw_mem: cpucp-fw@80b00000 {
+			reg = <0x0 0x80b00000 0x0 0x100000>;
+			no-map;
+		};
+
+		wlan_fw_mem: wlan-fw@82a00000 {
+			reg = <0x0 0x82a00000 0x0 0x300000>;
+			no-map;
+		};
+
+		camera_mem: camera@84b00000 {
+			reg = <0x0 0x84b00000 0x0 0x800000>;
+			no-map;
+		};
+
+		wpss_mem: wpss@85300000 {
+			reg = <0x0 0x85300000 0x0 0x1900000>;
+			no-map;
+		};
+
+		video_mem: video@86c00000 {
+			reg = <0x0 0x86c00000 0x0 0x700000>;
+			no-map;
+		};
+
+		cdsp_mem: cdsp@89400000 {
+			reg = <0x0 0x89400000 0x0 0xa00000>;
+			no-map;
+		};
+
+		ipa_fw_mem: ipa-fw@89e00000 {
+			reg = <0x0 0x89e00000 0x0 0x10000>;
+			no-map;
+		};
+
+		ipa_gsi_mem: ipa-gsi@89e10000 {
+			reg = <0x0 0x89e10000 0x0 0xa000>;
+			no-map;
+		};
+
+		gpu_microcode_mem: gpu-microcode@89e1a000 {
+			reg = <0x0 0x89e1a000 0x0 0x2000>;
+			no-map;
+		};
+
+		mpss_mem: mpss@8bc00000 {
+			reg = <0x0 0x8bc00000 0x0 0xe600000>;
+			no-map;
+		};
+
+		adsp_mem: adsp@9f500000 {
+			reg = <0x0 0x9f500000 0x0 0x3100000>;
+			no-map;
+		};
+
+		xbl_ramdump_mem: xbl-ramdump@a6b80000 {
+			reg = <0x0 0xa6b80000 0x0 0x280000>;
+			no-map;
+		};
+
+		xbl_sc_mem: xbl-sc@a6e00000 {
+			reg = <0x0 0xa6e00000 0x0 0x40000>;
+			no-map;
+		};
+
+		global_sync_mem: global-sync@a6f00000 {
+			reg = <0x0 0xa6f00000 0x0 0x100000>;
+			no-map;
+		};
+
+		ramoops@a7000000 {
+			compatible = "ramoops";
+			reg = <0x0 0xa7000000 0x0 0x400000>;
+			record-size = <0x40000>;
+			console-size = <0x200000>;
+			pmsg-size = <0x100000>;
+			no-map;
+		};
+
+
+		cpusys_vm_mem: cpusys-vm@e0600000 {
+			reg = <0x0 0xe0600000 0x0 0x400000>;
+			no-map;
+		};
+
+		trust_ui_vm_mem: trust-ui-vm@e0b00000 {
+			reg = <0x0 0xe0b00000 0x0 0x4af3000>;
+			no-map;
+		};
+
+		trust_ui_vm_qrtr: trust-ui-vm-qrtr@e55f3000 {
+			reg = <0x0 0xe55f3000 0x0 0x9000>;
+			no-map;
+		};
+
+		trust_ui_vm_vblk0_ring: trust-ui-vm-vblk0-ring@e55fc000 {
+			reg = <0x0 0xe55fc000 0x0 0x4000>;
+			no-map;
+		};
+
+		trust_ui_vm_swiotlb: trust-ui-vm-swiotlb@e5600000 {
+			reg = <0x0 0xe5600000 0x0 0x100000>;
+			no-map;
+		};
+
+		tz_stat_mem: tz-stat@e8800000 {
+			reg = <0x0 0xe8800000 0x0 0x100000>;
+			no-map;
+		};
+
+		tags_mem: tags@e8900000 {
+			reg = <0x0 0xe8900000 0x0 0x680000>;
+			no-map;
+		};
+
+		qtee_mem: qtee@e8f80000 {
+			reg = <0x0 0xe8f80000 0x0 0x500000>;
+			no-map;
+		};
+
+		trusted_apps_mem: trusted-apps@e9480000 {
+			reg = <0x0 0xe9480000 0x0 0x1180000>;
+			no-map;
+		};
+
+		splash@b8000000 {
+			reg = <0x0 0xb8000000 0x0 0x2b00000>;
+		};
+	};
+
+	smem {
+		compatible = "qcom,smem";
+		memory-region = <&smem_mem>;
+	};
+
+	psci {
+		compatible = "arm,psci-1.0";
+		method = "smc";
+	};
+
+	bi_tcxo: bi-tcxo {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <19200000>;
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		key-volume-up {
+			label = "Volume Up";
+			linux,code = <KEY_VOLUMEUP>;
+			gpios = <&pm6450_gpios 1 GPIO_ACTIVE_LOW>;
+		};
+	};
+
+	soc: soc@0 {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges = <0 0 0 0 0x10 0>;
+		dma-ranges = <0 0 0 0 0x10 0>;
+
+		apps_smmu: iommu@15000000 {
+			compatible = "qcom,smmu-500", "arm,mmu-500";
+			reg = <0x0 0x15000000 0x0 0x200000>;
+			#global-interrupts = <1>;
+			#iommu-cells = <2>;
+			dma-coherent;
+		};
+
+		usb_hsphy: phy@88e3000 {
+			compatible = "qcom,sm6375-usb-hs-phy",
+				     "qcom,usb-snps-hs-7nm-phy";
+			reg = <0x0 0x088e3000 0x0 0x11c>;
+
+			clocks = <&gcc GCC_EUSB3_0_CLKREF_EN>;
+			clock-names = "ref";
+			resets = <&gcc GCC_QUSB2PHY_PRIM_BCR>;
+
+			qcom,param-override-seq = <0x67 0x6c 0xcb 0x70 0x14 0x74>;
+
+			#phy-cells = <0>;
+		};
+
+		usb: usb@a600000 {
+			compatible = "qcom,sm7435-dwc3", "qcom,snps-dwc3";
+			reg = <0x0 0x0a600000 0x0 0x100000>;
+			interrupt-names = "dwc_usb3";
+			phys = <&usb_hsphy>;
+			phy-names = "usb2-phy";
+			iommus = <&apps_smmu 0x80 0x0>;
+			dma-coherent;
+
+			snps,has-lpm-erratum;
+			snps,hird-threshold = /bits/ 8 <0x0>;
+			snps,is-utmi-l1-suspend;
+			snps,usb2-gadget-lpm-disable;
+			snps,dis-u1-entry-quirk;
+			snps,dis-u2-entry-quirk;
+			snps,dis_u2_susphy_quirk;
+			snps,dis_u3_susphy_quirk;
+			snps,disable-clk-gating;
+
+			dr_mode = "peripheral";
+			maximum-speed = "high-speed";
+			qcom,select-utmi-as-pipe-clk;
+
+			status = "okay";
+		};
+
+		gcc: clock-controller@100000 {
+			compatible = "qcom,gcc-sm7435";
+			reg = <0x0 0x100000 0x0 0x1f4200>;
+			#clock-cells = <1>;
+			#reset-cells = <1>;
+			#power-domain-cells = <1>;
+
+			clocks = <&bi_tcxo>;
+		};
+
+		ufs_mem_hc: ufshc@1d84000 {
+			compatible = "qcom,sm7435-ufshc", "qcom,ufshc",
+				     "jedec,ufs-2.0";
+			reg = <0x0 0x1d84000 0x0 0x3000>;
+
+			phys = <&ufs_mem_phy>;
+			phy-names = "ufsphy";
+			lanes-per-direction = <2>;
+
+			#reset-cells = <1>;
+			resets = <&gcc GCC_UFS_PHY_BCR>;
+			reset-names = "rst";
+
+			power-domains = <&gcc UFS_PHY_GDSC>;
+
+			clock-names =
+				"core_clk",
+				"bus_aggr_clk",
+				"iface_clk",
+				"core_clk_unipro",
+				"ref_clk",
+				"tx_lane0_sync_clk",
+				"rx_lane0_sync_clk",
+				"rx_lane1_sync_clk";
+			clocks =
+				<&gcc GCC_UFS_PHY_AXI_CLK>,
+				<&gcc GCC_AGGRE_UFS_PHY_AXI_CLK>,
+				<&gcc GCC_UFS_PHY_AHB_CLK>,
+				<&gcc GCC_UFS_PHY_UNIPRO_CORE_CLK>,
+				<&bi_tcxo>,
+				<&gcc GCC_UFS_PHY_TX_SYMBOL_0_CLK>,
+				<&gcc GCC_UFS_PHY_RX_SYMBOL_0_CLK>,
+				<&gcc GCC_UFS_PHY_RX_SYMBOL_1_CLK>;
+			freq-table-hz =
+				<75000000 300000000>,
+				<0 0>,
+				<0 0>,
+				<75000000 300000000>,
+				<0 0>,
+				<0 0>,
+				<0 0>,
+				<0 0>;
+
+			ref-clk-freq = <19200000>;
+
+			iommus = <&apps_smmu 0x20 0x0>;
+			dma-coherent;
+
+			status = "okay";
+		};
+
+		ufs_mem_phy: phy@1d87000 {
+			compatible = "qcom,sm7435-qmp-ufs-phy";
+			reg = <0x0 0x1d87000 0x0 0x1000>;
+
+			clock-names = "ref", "ref_aux", "qref";
+			clocks = <&bi_tcxo>,
+				 <&gcc GCC_UFS_PHY_PHY_AUX_CLK>,
+				 <&gcc GCC_UFS_0_CLKREF_EN>;
+
+			power-domains = <&gcc UFS_PHY_GDSC>;
+
+			resets = <&ufs_mem_hc 0>;
+			reset-names = "ufsphy";
+
+			#clock-cells = <1>;
+			#phy-cells = <0>;
+
+			status = "okay";
+		};
+
+		spmi@c400000 {
+			compatible = "qcom,spmi-pmic-arb";
+			reg = <0x0 0x0c400000 0x0 0x3000>,
+			      <0x0 0x0c500000 0x0 0x400000>,
+			      <0x0 0x0c440000 0x0 0x80000>,
+			      <0x0 0x0c4c0000 0x0 0x20000>,
+			      <0x0 0x0c42d000 0x0 0x4000>;
+			reg-names = "core", "chnls", "obsrvr", "intr", "cnfg";
+			qcom,ee = <0>;
+			qcom,channel = <0>;
+			#address-cells = <2>;
+			#size-cells = <0>;
+
+			pmic@0 {
+				compatible = "qcom,pmk8350", "qcom,spmi-pmic";
+				reg = <0x0 SPMI_USID>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				pon@1300 {
+					compatible = "qcom,pmk8350-pon";
+					reg = <0x1300>, <0x800>;
+					reg-names = "hlos", "pbs";
+
+					pwrkey {
+						compatible = "qcom,pmk8350-pwrkey";
+						linux,code = <KEY_POWER>;
+					};
+
+					resin {
+						compatible = "qcom,pmk8350-resin";
+						linux,code = <KEY_VOLUMEDOWN>;
+					};
+				};
+			};
+
+			pmic@1 {
+				compatible = "qcom,spmi-pmic";
+				reg = <0x1 SPMI_USID>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				pm6450_gpios: gpio@8800 {
+					compatible = "qcom,pm6450-gpio", "qcom,spmi-gpio";
+					reg = <0x8800>;
+					gpio-controller;
+					gpio-ranges = <&pm6450_gpios 0 0 9>;
+					#gpio-cells = <2>;
+				};
+			};
+		};
+	};
+};

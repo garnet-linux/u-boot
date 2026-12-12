@@ -144,6 +144,13 @@ config CLK_QCOM_SM7150
 	  on the Snapdragon SM7150 SoC. This driver supports the clocks
 	  and resets exposed by the GCC hardware block.
 
+config CLK_QCOM_SM7435
+	bool "Qualcomm SM7435 GCC"
+	select CLK_QCOM
+	help
+	  Minimal global clock controller support for SM7435
+	  (Snapdragon 7s Gen 2).
+
 config CLK_QCOM_SM8150
 	bool "Qualcomm SM8150 GCC"
 	select CLK_QCOM

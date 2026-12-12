@@ -57,6 +57,8 @@
 
 #define REG_DIG_PULL_CTL       0x42
 #define REG_DIG_PULL_NO_PU     0x5
+#define REG_DIG_PULL_UP_30     0x0
+#define REG_RT_STS             0x10
 
 #define REG_LV_MV_OUTPUT_CTL	0x44
 #define REG_LV_MV_OUTPUT_CTL_MASK	0x80
@@ -127,9 +129,10 @@ static int qcom_gpio_set_direction(struct udevice *dev, unsigned int offset,
 
 	_qcom_gpio_set_direction(dev, offset, input, value);
 
-	/* Set the right pull (no pull) */
+	/* Set the right pull: none, except for the PM6450 volume up key */
 	ret = pmic_reg_write(plat->pmic, gpio_base + REG_DIG_PULL_CTL,
-			     REG_DIG_PULL_NO_PU);
+			     input && device_is_compatible(dev, "qcom,pm6450-gpio") ?
+			     REG_DIG_PULL_UP_30 : REG_DIG_PULL_NO_PU);
 	if (ret < 0)
 		return ret;
 
@@ -204,7 +207,10 @@ static int qcom_gpio_get_value(struct udevice *dev, unsigned offset)
 	uint32_t gpio_base = plat->pid + REG_OFFSET(offset);
 	int reg;
 
-	reg = pmic_reg_read(plat->pmic, gpio_base + REG_STATUS);
+	/* PM6450 reports the pin level in the real time status, as in Linux */
+	reg = pmic_reg_read(plat->pmic, gpio_base +
+			    (device_is_compatible(dev, "qcom,pm6450-gpio") ?
+			     REG_RT_STS : REG_STATUS));
 	if (reg < 0)
 		return reg;
 
@@ -347,6 +353,7 @@ static const struct udevice_id qcom_gpio_ids[] = {
 	{ .compatible = "qcom,pms405-gpio" },
 	{ .compatible = "qcom,pm6125-gpio" },
 	{ .compatible = "qcom,pm8150-gpio" },
+	{ .compatible = "qcom,pm6450-gpio" },
 	{ }
 };
 
