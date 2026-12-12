@@ -73,4 +73,11 @@
 /* GCC power domains */
 #define UFS_PHY_GDSC				0
 
+/* USB: added for U-Boot */
+#define GCC_USB30_PRIM_MASTER_CLK	200
+#define GCC_USB30_PRIM_MOCK_UTMI_CLK	201
+#define GCC_USB30_PRIM_SLEEP_CLK	202
+#define GCC_CFG_NOC_USB3_PRIM_AXI_CLK	203
+#define GCC_AGGRE_USB3_PRIM_AXI_CLK	204
+
 #endif /* _DT_BINDINGS_CLK_QCOM_GCC_SM7435_H */

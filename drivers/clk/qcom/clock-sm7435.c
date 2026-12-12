@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0+
 /*
- * Clock driver for Qualcomm SM7435: UFS and USB HS PHY only.
- * Rates are left as programmed by ABL.
+ * Clock driver for Qualcomm SM7435: UFS and USB (high speed) only.
+ * USB register offsets are the ones mainline Linux uses in gcc-sm4450.c.
+ * UFS rates are left as programmed by ABL.
  */
 #include <clk-uclass.h>
 #include <dm.h>
 #include <linux/bitops.h>
+#include <linux/delay.h>
+#include <asm/io.h>
 #include <dt-bindings/clock/qcom,gcc-sm7435.h>
 
 #include "clock-qcom.h"
@@ -22,6 +25,11 @@ static const struct gate_clk sm7435_clks[] = {
 	GATE_CLK(GCC_UFS_PHY_RX_SYMBOL_1_CLK, 0x870c0, BIT(0)),
 	GATE_CLK(GCC_UFS_PHY_TX_SYMBOL_0_CLK, 0x87024, BIT(0)),
 	GATE_CLK(GCC_UFS_PHY_UNIPRO_CORE_CLK, 0x87064, BIT(0)),
+	GATE_CLK(GCC_USB30_PRIM_MASTER_CLK, 0x49018, BIT(0)),
+	GATE_CLK(GCC_USB30_PRIM_MOCK_UTMI_CLK, 0x49024, BIT(0)),
+	GATE_CLK(GCC_USB30_PRIM_SLEEP_CLK, 0x49020, BIT(0)),
+	GATE_CLK(GCC_CFG_NOC_USB3_PRIM_AXI_CLK, 0x49084, BIT(0)),
+	GATE_CLK(GCC_AGGRE_USB3_PRIM_AXI_CLK, 0x49088, BIT(0)),
 };
 
 static ulong sm7435_set_rate(struct clk *clk, ulong rate)
@@ -29,11 +37,43 @@ static ulong sm7435_set_rate(struct clk *clk, ulong rate)
 	return rate;
 }
 
+/* Power up USB as mainline does. Nothing is switched off again for Linux. */
+static void sm7435_usb_power_on(phys_addr_t base)
+{
+	int i;
+
+	clrbits_le32(base + 0x49004, BIT(0));
+	for (i = 0; i < 1000 && !(readl(base + 0x49004) & BIT(31)); i++)
+		udelay(10);
+
+	setbits_le32(base + 0x49000, BIT(0));
+	udelay(100);
+	clrbits_le32(base + 0x49000, BIT(0));
+	udelay(100);
+}
+
 static int sm7435_enable(struct clk *clk)
 {
 	struct msm_clk_priv *priv = dev_get_priv(clk->dev);
 
-	return qcom_gate_clk_en(priv, clk->id);
+	int ret;
+
+	/* ABL only sets these up when it used USB itself (fastboot) */
+	if (clk->id == GCC_CFG_NOC_USB3_PRIM_AXI_CLK)
+		sm7435_usb_power_on(priv->base);
+
+	if (clk->id == GCC_USB30_PRIM_MASTER_CLK) {
+		/* 133.33 MHz from GPLL0 */
+		clk_rcg_set_rate_mnd(priv->base, 0x49028, (int)(2 * 4.5 - 1),
+				     0, 0, CFG_CLK_SRC_GPLL0, 8);
+		/* mock UTMI from XO */
+		clk_rcg_set_rate(priv->base, 0x49040, 0, 0);
+	}
+
+	ret = qcom_gate_clk_en(priv, clk->id);
+	udelay(10);
+
+	return ret;
 }
 
 static const struct qcom_reset_map sm7435_gcc_resets[] = {

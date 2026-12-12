@@ -13,6 +13,7 @@
 #include <generic-phy.h>
 #include <malloc.h>
 #include <reset.h>
+#include <power/regulator.h>
 
 #include <asm/io.h>
 #include <linux/bitops.h>
@@ -135,10 +136,36 @@ static int qcom_snps_hsphy_usb_init(struct phy *phy)
 	return 0;
 }
 
+/* Turn the PHY rails on if the DT lists them. They are never turned off. */
+static void qcom_snps_hsphy_rails_on(struct udevice *dev)
+{
+	static const struct {
+		const char *name;
+		int uv;
+	} rails[] = {
+		{ "vdda-pll-supply", 880000 },
+		{ "vdda18-supply", 1800000 },
+		{ "vdda33-supply", 3072000 },
+	};
+	struct udevice *reg;
+	int i, ret;
+
+	for (i = 0; i < ARRAY_SIZE(rails); i++) {
+		ret = device_get_supply_regulator(dev, rails[i].name, &reg);
+		if (!ret) {
+			regulator_set_value(reg, rails[i].uv);
+			ret = regulator_set_enable(reg, true);
+		}
+	}
+	mdelay(1);
+}
+
 static int qcom_snps_hsphy_power_on(struct phy *phy)
 {
 	struct qcom_snps_hsphy *priv = dev_get_priv(phy->dev);
 	int ret;
+
+	qcom_snps_hsphy_rails_on(phy->dev);
 
 	ret = reset_deassert_bulk(&priv->resets);
 	if (ret)
@@ -155,7 +182,9 @@ static int qcom_snps_hsphy_power_off(struct phy *phy)
 {
 	struct qcom_snps_hsphy *priv = dev_get_priv(phy->dev);
 
-	reset_assert_bulk(&priv->resets);
+	/* garnet: Linux hangs probing dwc3 if the PHY is left in reset */
+	if (!device_is_compatible(phy->dev, "qcom,sm6375-usb-hs-phy"))
+		reset_assert_bulk(&priv->resets);
 
 	return 0;
 }

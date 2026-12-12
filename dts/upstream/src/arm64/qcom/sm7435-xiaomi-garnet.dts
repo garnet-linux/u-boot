@@ -7,6 +7,7 @@
 #include <dt-bindings/input/linux-event-codes.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/spmi/spmi.h>
+#include <dt-bindings/soc/qcom,rpmh-rsc.h>
 
 / {
 	model = "Xiaomi Redmi Note 13 Pro 5G";
@@ -267,6 +268,9 @@
 			resets = <&gcc GCC_QUSB2PHY_PRIM_BCR>;
 
 			qcom,param-override-seq = <0x67 0x6c 0xcb 0x70 0x14 0x74>;
+			vdda-pll-supply = <&pm6450_l5>;
+			vdda18-supply = <&pm6450_l23>;
+			vdda33-supply = <&pm6450_l25>;
 
 			#phy-cells = <0>;
 		};
@@ -275,6 +279,12 @@
 			compatible = "qcom,sm7435-dwc3", "qcom,snps-dwc3";
 			reg = <0x0 0x0a600000 0x0 0x100000>;
 			interrupt-names = "dwc_usb3";
+			clocks = <&gcc GCC_CFG_NOC_USB3_PRIM_AXI_CLK>,
+				 <&gcc GCC_USB30_PRIM_MASTER_CLK>,
+				 <&gcc GCC_AGGRE_USB3_PRIM_AXI_CLK>,
+				 <&gcc GCC_USB30_PRIM_SLEEP_CLK>,
+				 <&gcc GCC_USB30_PRIM_MOCK_UTMI_CLK>,
+				 <&gcc GCC_EUSB3_0_CLKREF_EN>;
 			phys = <&usb_hsphy>;
 			phy-names = "usb2-phy";
 			iommus = <&apps_smmu 0x80 0x0>;
@@ -376,6 +386,39 @@
 			#phy-cells = <0>;
 
 			status = "okay";
+		};
+
+		rsc@17a00000 {
+			compatible = "qcom,rpmh-rsc";
+			label = "apps_rsc";
+			reg = <0x0 0x17a00000 0x0 0x10000>,
+			      <0x0 0x17a10000 0x0 0x10000>,
+			      <0x0 0x17a20000 0x0 0x10000>;
+			reg-names = "drv-0", "drv-1", "drv-2";
+			qcom,tcs-offset = <0xd00>;
+			qcom,drv-id = <2>;
+			qcom,tcs-config = <ACTIVE_TCS 3>, <SLEEP_TCS 2>,
+					  <WAKE_TCS 2>, <CONTROL_TCS 0>;
+
+			regulators-0 {
+				compatible = "qcom,pm6450-rpmh-regulators";
+				qcom,pmic-id = "b";
+
+				pm6450_l5: ldo5 {
+					regulator-min-microvolt = <880000>;
+					regulator-max-microvolt = <880000>;
+				};
+
+				pm6450_l23: ldo23 {
+					regulator-min-microvolt = <1800000>;
+					regulator-max-microvolt = <1800000>;
+				};
+
+				pm6450_l25: ldo25 {
+					regulator-min-microvolt = <3072000>;
+					regulator-max-microvolt = <3072000>;
+				};
+			};
 		};
 
 		spmi@c400000 {

@@ -785,6 +785,14 @@ static const struct rpmh_vreg_init_data pm8998_vreg_data[] = {
 	{}
 };
 
+/* only the USB PHY rails */
+static const struct rpmh_vreg_init_data pm6450_vreg_data[] = {
+	RPMH_VREG("ldo5",   "ldo%s5",  &pmic5_nldo,      "vdd-l5"),
+	RPMH_VREG("ldo23",  "ldo%s23", &pmic5_pldo,      "vdd-l23"),
+	RPMH_VREG("ldo25",  "ldo%s25", &pmic5_pldo,      "vdd-l25"),
+	{}
+};
+
 static const struct rpmh_vreg_init_data pm6150l_vreg_data[] = {
 	/* smps1 - smps8 are not added to u-boot yet */
 	RPMH_VREG("ldo1",   "ldo%s1",  &pmic5_pldo_lv,   "vdd-l1-l8"),
@@ -1138,6 +1146,10 @@ static int rpmh_regulators_bind(struct udevice *dev)
 }
 
 static const struct udevice_id rpmh_regulator_ids[] = {
+	{
+		.compatible = "qcom,pm6450-rpmh-regulators",
+		.data = (ulong)pm6450_vreg_data,
+	},
 	{
 		.compatible = "qcom,pm6150l-rpmh-regulators",
 		.data = (ulong)pm6150l_vreg_data,

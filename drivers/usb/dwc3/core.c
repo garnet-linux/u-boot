@@ -697,6 +697,10 @@ static int dwc3_core_init(struct dwc3 *dwc)
 		dev_dbg(dwc->dev, "No power optimization available\n");
 	}
 
+	/* some Qualcomm SoCs time out on ep0 commands with clock gating on */
+	if (dev_read_bool(dwc->dev, "snps,disable-clk-gating"))
+		reg |= DWC3_GCTL_DSBLCLKGTNG;
+
 	/* check if current dwc3 is on simulation board */
 	if (dwc->hwparams.hwparams6 & DWC3_GHWPARAMS6_EN_FPGA) {
 		dev_dbg(dwc->dev, "it is on FPGA board\n");
