@@ -10,6 +10,9 @@
 #define LOG_CATEGORY LOGC_BOARD
 #define pr_fmt(fmt) "QCOM: " fmt
 
+#include <clk.h>
+#include <dm/device.h>
+#include <generic-phy.h>
 #include <asm/psci.h>
 #include <dm/ofnode.h>
 #include <env.h>
@@ -395,8 +398,39 @@ void __weak qcom_late_init(void)
 #define lmb_alloc(size, addr) lmb_alloc_mem(LMB_MEM_ALLOC_ANY, SZ_2M, addr, size, LMB_NONE)
 
 /* Stolen from arch/arm/mach-apple/board.c */
+/*
+ * garnet: the Linux kernel cannot power up USB itself and panics if it finds
+ * it off, so always bring up the clocks, rails and PHY and leave them on.
+ */
+static void garnet_usb_power_on(void)
+{
+	static struct phy phy;
+	struct clk clk;
+	ofnode node;
+	int i, ret = 0;
+
+	if (!of_machine_is_compatible("xiaomi,garnet"))
+		return;
+
+	node = ofnode_by_compatible(ofnode_null(), "qcom,snps-dwc3");
+	if (!ofnode_valid(node))
+		return;
+
+	for (i = 0; !ret && !clk_get_by_index_nodev(node, i, &clk); i++)
+		ret = clk_enable(&clk);
+
+	if (!ret)
+		ret = generic_phy_get_by_index_nodev(node, 0, &phy);
+	if (!ret)
+		ret = generic_phy_power_on(&phy);
+	if (ret)
+		log_warning("USB power on failed: %d\n", ret);
+}
+
 int board_late_init(void)
 {
+	garnet_usb_power_on();
+
 	u32 status = 0, fdt_status = 0;
 	phys_addr_t addr;
 	struct fdt_header *fdt_blob = (struct fdt_header *)gd->fdt_blob;
