@@ -852,6 +852,7 @@ enum token_type {
 	T_BACKGROUND,
 	T_KASLRSEED,
 	T_FALLBACK,
+	T_POSITION,
 	T_INVALID
 };
 
@@ -887,6 +888,7 @@ static const struct token keywords[] = {
 	{"background", T_BACKGROUND,},
 	{"kaslrseed", T_KASLRSEED,},
 	{"fallback", T_FALLBACK,},
+	{"position", T_POSITION,},
 	{NULL, T_INVALID}
 };
 
@@ -1346,6 +1348,10 @@ int parse_label_keys(char **c, struct pxe_menu *cfg, struct pxe_label *label,
 			err = parse_integer(c, &label->ipappend);
 			break;
 
+		case T_POSITION:	/* only used by extmenu */
+			eol_or_eof(c);
+			break;
+
 		case T_KASLRSEED:
 			label->kaslrseed = 1;
 			break;
@@ -1501,6 +1507,10 @@ static int parse_pxefile_top(struct pxe_context *ctx, char *p, unsigned long bas
 			err = handle_include(ctx, &p,
 					     base + ALIGN(strlen(b), 4), cfg,
 					     nest_level + 1);
+			break;
+
+		case T_POSITION:	/* only used by extmenu */
+			eol_or_eof(&p);
 			break;
 
 		case T_PROMPT:
