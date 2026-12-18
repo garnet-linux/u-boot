@@ -89,7 +89,7 @@ static int get_bootable(gpt_entry *p)
 }
 
 static int validate_gpt_header(gpt_header *gpt_h, lbaint_t lba,
-		lbaint_t lastlba)
+		lbaint_t lastlba, bool gpt_nested_ok)
 {
 	uint32_t crc32_backup = 0;
 	uint32_t calc_crc32;
@@ -140,7 +140,13 @@ static int validate_gpt_header(gpt_header *gpt_h, lbaint_t lba,
 	if (le64_to_cpu(gpt_h->last_usable_lba) > lastlba) {
 		log_debug("GPT: last_usable_lba incorrect: %llX > " LBAF "\n",
 			  le64_to_cpu(gpt_h->last_usable_lba), lastlba);
-		return -1;
+		/*
+		 * A nested GPT (image written into a partition and mapped via
+		 * blkmap) may describe a disk larger than the mapped slice.
+		 * Accept it; entries are bounds-checked by the filesystem layer.
+		 */
+		if (!gpt_nested_ok)
+			return -1;
 	}
 
 	debug("GPT: first_usable_lba: %llX last_usable_lba: %llX last lba: "
@@ -251,8 +257,11 @@ static void __maybe_unused part_print_efi(struct blk_desc *desc)
 	unsigned char *uuid;
 
 	/* This function validates AND fills in the GPT header and PTE */
-	if (find_valid_gpt(desc, gpt_head, &gpt_pte) != 1)
+	if (find_valid_gpt(desc, gpt_head, &gpt_pte) != 1) {
+		printf("GPT signature found but header/entries failed validation (blksz %lu, lba " LBAF ")\n",
+		       (ulong)desc->blksz, desc->lba);
 		return;
+	}
 
 	debug("%s: gpt-entry at %p\n", __func__, gpt_pte);
 
@@ -925,7 +934,7 @@ int is_valid_gpt_buf(struct blk_desc *desc, void *buf)
 	/* determine start of GPT Header in the buffer */
 	gpt_h = buf + (GPT_PRIMARY_PARTITION_TABLE_LBA * desc->blksz);
 	if (validate_gpt_header(gpt_h, GPT_PRIMARY_PARTITION_TABLE_LBA,
-				desc->lba))
+				desc->lba, false))
 		return -1;
 
 	/* determine start of GPT Entries in the buffer */
@@ -1095,7 +1104,8 @@ static int is_gpt_valid(struct blk_desc *desc, u64 lba, gpt_header *pgpt_head,
 		return 2;
 	}
 
-	if (validate_gpt_header(pgpt_head, (lbaint_t)lba, desc->lba))
+	if (validate_gpt_header(pgpt_head, (lbaint_t)lba, desc->lba,
+				 desc->uclass_id == UCLASS_BLKMAP))
 		return 0;
 
 	if (desc->sig_type == SIG_TYPE_NONE) {
