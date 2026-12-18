@@ -12,6 +12,8 @@
 #include <env.h>
 #include <log.h>
 #include <menu.h>
+#include <stdio.h>
+#include <time.h>
 #include <watchdog.h>
 #include <malloc.h>
 #include <linux/delay.h>
@@ -544,6 +546,25 @@ static enum bootmenu_ret bootmenu_show(int uefi, int delay)
 
 	if (IS_ENABLED(CONFIG_CMD_BOOTEFI_BOOTMGR) && uefi)
 		handle_uefi_bootnext();
+
+	/*
+	 * Wait for a key press without showing the menu. If no key is pressed
+	 * during the delay, boot the first entry directly.
+	 */
+	if (delay > 0) {
+		ulong start = get_timer(0);
+
+		while (get_timer(start) < delay * 1000UL) {
+			if (tstc()) {
+				delay = -1;
+				break;
+			}
+			schedule();
+			mdelay(10);
+		}
+		if (delay > 0)
+			delay = 0;
+	}
 
 	/* If delay is 0 do not create menu, just run first entry */
 	if (delay == 0) {
