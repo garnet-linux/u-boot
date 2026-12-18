@@ -31,12 +31,15 @@ static int do_blkmap_map_linear(struct map_ctx *ctx, int argc,
 	struct blk_desc *lbd;
 	int err, ldevnum;
 	lbaint_t lblknr;
+	uint bs = 0;
 
 	if (argc < 4)
 		return CMD_RET_USAGE;
 
 	ldevnum = dectoul(argv[2], NULL);
 	lblknr = dectoul(argv[3], NULL);
+	if (argc > 4)
+		bs = dectoul(argv[4], NULL);
 
 	lbd = blk_get_devnum_by_uclass_idname(argv[1], ldevnum);
 	if (!lbd) {
@@ -45,8 +48,8 @@ static int do_blkmap_map_linear(struct map_ctx *ctx, int argc,
 		return CMD_RET_FAILURE;
 	}
 
-	err = blkmap_map_linear(ctx->dev, ctx->blknr, ctx->blkcnt,
-				lbd->bdev, lblknr);
+	err = blkmap_map_linear_bs(ctx->dev, ctx->blknr, ctx->blkcnt,
+				   lbd->bdev, lblknr, bs);
 	if (err) {
 		printf("Unable to map \"%s %d\" at block 0x" LBAF ": %d\n",
 		       argv[1], ldevnum, ctx->blknr, err);
@@ -226,7 +229,7 @@ U_BOOT_CMD_WITH_SUBCMDS(
 	"blkmap get <label> dev [<var>] - store device number in variable\n"
 	"blkmap create <label> - create device\n"
 	"blkmap destroy <label> - destroy device\n"
-	"blkmap map <label> <blk#> <cnt> linear <interface> <dev> <blk#> - device mapping\n"
+	"blkmap map <label> <blk#> <cnt> linear <interface> <dev> <blk#> [<blksz>] - device mapping\n"
 	"blkmap map <label> <blk#> <cnt> mem <addr> [preserve] - memory mapping\n",
 	U_BOOT_SUBCMD_MKENT(info, 2, 1, do_blkmap_common),
 	U_BOOT_SUBCMD_MKENT(part, 2, 1, do_blkmap_common),

@@ -39,6 +39,18 @@ int blkmap_map_linear(struct udevice *dev, lbaint_t blknr, lbaint_t blkcnt,
 		      struct udevice *lblk, lbaint_t lblknr);
 
 /**
+ * blkmap_map_linear_bs() - Map region of other block device, with a
+ * different block size
+ *
+ * Like blkmap_map_linear(), but the blkmap presents @bs byte blocks even if
+ * the target device has larger blocks (e.g. 512 byte GPT image on a 4K UFS
+ * device). @blknr and @blkcnt are in units of @bs bytes; @lblknr is in units
+ * of the target device's blocks. @bs == 0 behaves like blkmap_map_linear().
+ */
+int blkmap_map_linear_bs(struct udevice *dev, lbaint_t blknr, lbaint_t blkcnt,
+			 struct udevice *lblk, lbaint_t lblknr, uint bs);
+
+/**
  * blkmap_map_mem() - Map region of memory
  *
  * @dev: Blkmap to create the mapping on

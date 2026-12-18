@@ -152,12 +152,53 @@ struct blkmap_linear {
 
 	struct udevice *blk;
 	lbaint_t blknr;
+	uint ratio;	/* target blksz / blkmap blksz; 0 or 1 = same size */
 };
+
+/*
+ * Sub-block access: the blkmap has smaller blocks than the target device.
+ * Read the covering target blocks into a bounce buffer and copy the part
+ * that was asked for. Writes are read-modify-write.
+ */
+static ulong blkmap_linear_sub_io(struct blkmap_linear *bml, lbaint_t blknr,
+				  lbaint_t blkcnt, void *buffer, bool write)
+{
+	struct blk_desc *lbd = dev_get_uclass_plat(bml->blk);
+	uint bs = lbd->blksz / bml->ratio;
+	lbaint_t first = blknr / bml->ratio;
+	lbaint_t off = blknr % bml->ratio;
+	lbaint_t last = (blknr + blkcnt - 1) / bml->ratio;
+	lbaint_t n = last - first + 1;
+	void *tmp;
+	ulong ret = 0;
+
+	tmp = malloc_cache_aligned(n * lbd->blksz);
+	if (!tmp)
+		return 0;
+
+	if (blk_read(bml->blk, bml->blknr + first, n, tmp) != n)
+		goto out;
+
+	if (write) {
+		memcpy(tmp + off * bs, buffer, blkcnt * bs);
+		if (blk_write(bml->blk, bml->blknr + first, n, tmp) != n)
+			goto out;
+	} else {
+		memcpy(buffer, tmp + off * bs, blkcnt * bs);
+	}
+	ret = blkcnt;
+out:
+	free(tmp);
+	return ret;
+}
 
 static ulong blkmap_linear_read(struct blkmap *bm, struct blkmap_slice *bms,
 				lbaint_t blknr, lbaint_t blkcnt, void *buffer)
 {
 	struct blkmap_linear *bml = container_of(bms, struct blkmap_linear, slice);
+
+	if (bml->ratio > 1)
+		return blkmap_linear_sub_io(bml, blknr, blkcnt, buffer, false);
 
 	return blk_read(bml->blk, bml->blknr + blknr, blkcnt, buffer);
 }
@@ -168,20 +209,33 @@ static ulong blkmap_linear_write(struct blkmap *bm, struct blkmap_slice *bms,
 {
 	struct blkmap_linear *bml = container_of(bms, struct blkmap_linear, slice);
 
+	if (bml->ratio > 1)
+		return blkmap_linear_sub_io(bml, blknr, blkcnt, (void *)buffer,
+					    true);
+
 	return blk_write(bml->blk, bml->blknr + blknr, blkcnt, buffer);
 }
 
-int blkmap_map_linear(struct udevice *dev, lbaint_t blknr, lbaint_t blkcnt,
-		      struct udevice *lblk, lbaint_t lblknr)
+int blkmap_map_linear_bs(struct udevice *dev, lbaint_t blknr, lbaint_t blkcnt,
+			 struct udevice *lblk, lbaint_t lblknr, uint bs)
 {
 	struct blkmap *bm = dev_get_plat(dev);
 	struct blkmap_linear *linear;
 	struct blk_desc *bd, *lbd;
+	uint ratio = 0;
 	int err;
 
 	bd = dev_get_uclass_plat(bm->blk);
 	lbd = dev_get_uclass_plat(lblk);
-	if (lbd->blksz != bd->blksz) {
+
+	if (bs && bs != lbd->blksz) {
+		if (bs > lbd->blksz || (bs & (bs - 1)) ||
+		    (lbd->blksz % bs))
+			return -EINVAL;
+		ratio = lbd->blksz / bs;
+		bd->blksz = bs;
+		bd->log2blksz = LOG2(bs);
+	} else if (lbd->blksz != bd->blksz) {
 		/* update to match the mapped device */
 		bd->blksz = lbd->blksz;
 		bd->log2blksz = LOG2(bd->blksz);
@@ -203,6 +257,7 @@ int blkmap_map_linear(struct udevice *dev, lbaint_t blknr, lbaint_t blkcnt,
 
 		.blk = lblk,
 		.blknr = lblknr,
+		.ratio = ratio,
 	};
 
 	err = blkmap_slice_add(bm, &linear->slice);
@@ -210,6 +265,12 @@ int blkmap_map_linear(struct udevice *dev, lbaint_t blknr, lbaint_t blkcnt,
 		free(linear);
 
 	return err;
+}
+
+int blkmap_map_linear(struct udevice *dev, lbaint_t blknr, lbaint_t blkcnt,
+		      struct udevice *lblk, lbaint_t lblknr)
+{
+	return blkmap_map_linear_bs(dev, blknr, blkcnt, lblk, lblknr, 0);
 }
 
 /**
