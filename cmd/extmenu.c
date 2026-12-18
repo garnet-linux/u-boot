@@ -58,14 +58,28 @@ static void save_fixed(void)
 	}
 }
 
-/* Does this partition itself start with a GPT (header is in its 2nd block)? */
-static bool nested_gpt(struct blk_desc *desc, struct disk_partition *info)
+#if CONFIG_IS_ENABLED(BLKMAP)
+/*
+ * Does this partition itself start with a GPT? The header is at LBA 1 of the
+ * image: 512 bytes in for the usual disk images, or one parent block in for
+ * images built with the device's native sector size. Return the block size
+ * the image should be mapped with, or 0 if there is no nested GPT.
+ */
+static uint nested_gpt(struct blk_desc *desc, struct disk_partition *info)
 {
 	ALLOC_CACHE_ALIGN_BUFFER(u8, hdr, desc->blksz);
 
-	return info->size > 34 && blk_dread(desc, info->start + 1, 1, hdr) == 1 &&
-	       !memcmp(hdr, "EFI PART", 8);
+	if (desc->blksz > 512 && blk_dread(desc, info->start, 1, hdr) == 1 &&
+	    !memcmp(hdr + 512, "EFI PART", 8))
+		return 512;
+
+	if (blk_dread(desc, info->start + 1, 1, hdr) == 1 &&
+	    !memcmp(hdr, "EFI PART", 8))
+		return desc->blksz;
+
+	return 0;
 }
+#endif
 
 /*
  * Depth-first search for CONF on desc: try each partition's filesystem, and
@@ -75,7 +89,9 @@ static bool nested_gpt(struct blk_desc *desc, struct disk_partition *info)
 static int scan_desc(struct blk_desc *desc, const char *ifname, int depth,
 		     const char **found_if, char *devpart, int len)
 {
+#if CONFIG_IS_ENABLED(BLKMAP)
 	static int nr;
+#endif
 	struct disk_partition info;
 	int part;
 
@@ -89,33 +105,47 @@ static int scan_desc(struct blk_desc *desc, const char *ifname, int depth,
 			return 0;
 		}
 
-		if (IS_ENABLED(CONFIG_BLKMAP) && depth < MAXNEST &&
-		    nested_gpt(desc, &info)) {
-			struct udevice *dev;
-			struct blkmap *bm;
-			char label[16];
-			int ret = -ENOENT;
+#if CONFIG_IS_ENABLED(BLKMAP)
+		if (depth < MAXNEST) {
+			uint bs = nested_gpt(desc, &info);
 
-			snprintf(label, sizeof(label), "extmenu%d", nr++);
-			if (blkmap_create(label, &dev))
-				continue;
+			if (bs) {
+				struct udevice *dev;
+				struct blkmap *bm;
+				char label[16];
+				lbaint_t blkcnt;
+				int ret = -ENOENT;
 
-			if (!blkmap_map_linear(dev, 0, info.size, desc->bdev,
-					       info.start)) {
-				struct blk_desc *sub;
+				snprintf(label, sizeof(label), "extmenu%d",
+					 nr++);
+				if (blkmap_create(label, &dev))
+					continue;
 
-				bm = dev_get_plat(dev);
-				sub = dev_get_uclass_plat(bm->blk);
-				part_init(sub);
-				ret = scan_desc(sub, "blkmap", depth + 1,
-						found_if, devpart, len);
+				/*
+				 * Map the whole partition, using the image's
+				 * block size for the blkmap blocks.
+				 */
+				blkcnt = info.size * (desc->blksz / bs);
+				if (!blkmap_map_linear_bs(dev, 0, blkcnt,
+							  desc->bdev, info.start,
+							  bs)) {
+					struct blk_desc *sub;
+
+					bm = dev_get_plat(dev);
+					sub = dev_get_uclass_plat(bm->blk);
+					part_init(sub);
+					ret = scan_desc(sub, "blkmap",
+							depth + 1, found_if,
+							devpart, len);
+				}
+
+				if (!ret)
+					return 0;
+
+				blkmap_destroy(dev);
 			}
-
-			if (!ret)
-				return 0;
-
-			blkmap_destroy(dev);
 		}
+#endif
 	}
 
 	return -ENOENT;
