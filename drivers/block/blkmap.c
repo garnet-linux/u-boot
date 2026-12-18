@@ -156,41 +156,65 @@ struct blkmap_linear {
 	uint ratio;	/* target blksz / blkmap blksz; 0 or 1 = same size */
 };
 
+#define BLKMAP_SUB_MAX_TARGET_BLOCKS	64
+
 /*
  * Sub-block access: the blkmap has smaller blocks than the target device.
  * Read the covering target blocks into a bounce buffer and copy the part
- * that was asked for. Writes are read-modify-write.
+ * that was asked for. Writes are read-modify-write. The request is split
+ * into chunks so loading a large file does not need a bounce buffer as big
+ * as the whole file.
  */
 static ulong blkmap_linear_sub_io(struct blkmap_linear *bml, lbaint_t blknr,
 				  lbaint_t blkcnt, void *buffer, bool write)
 {
 	struct blk_desc *lbd = dev_get_uclass_plat(bml->blk);
-	uint bs = lbd->blksz / bml->ratio;
-	lbaint_t first = blknr / bml->ratio;
-	lbaint_t off = blknr % bml->ratio;
-	lbaint_t last = (blknr + blkcnt - 1) / bml->ratio;
-	lbaint_t n = last - first + 1;
+	uint ratio = bml->ratio;
+	uint bs = lbd->blksz / ratio;
+	lbaint_t last, max_n;
 	void *tmp;
-	ulong ret = 0;
+	ulong total = 0;
 
-	tmp = malloc_cache_aligned(n * lbd->blksz);
+	if (!blkcnt)
+		return 0;
+
+	last = (blknr + blkcnt - 1) / ratio;
+	max_n = last - blknr / ratio + 1;
+	if (max_n > BLKMAP_SUB_MAX_TARGET_BLOCKS)
+		max_n = BLKMAP_SUB_MAX_TARGET_BLOCKS;
+
+	tmp = malloc_cache_aligned(max_n * lbd->blksz);
 	if (!tmp)
 		return 0;
 
-	if (blk_read(bml->blk, bml->blknr + first, n, tmp) != n)
-		goto out;
+	while (blkcnt) {
+		lbaint_t first = blknr / ratio;
+		lbaint_t off = blknr % ratio;
+		lbaint_t limit = (lbaint_t)BLKMAP_SUB_MAX_TARGET_BLOCKS *
+				 ratio - off;
+		lbaint_t cnt = blkcnt < limit ? blkcnt : limit;
+		lbaint_t n = (off + cnt + ratio - 1) / ratio;
 
-	if (write) {
-		memcpy(tmp + off * bs, buffer, blkcnt * bs);
-		if (blk_write(bml->blk, bml->blknr + first, n, tmp) != n)
-			goto out;
-	} else {
-		memcpy(buffer, tmp + off * bs, blkcnt * bs);
+		if (blk_read(bml->blk, bml->blknr + first, n, tmp) != n)
+			break;
+
+		if (write) {
+			memcpy(tmp + off * bs, buffer, cnt * bs);
+			if (blk_write(bml->blk, bml->blknr + first, n,
+				      tmp) != n)
+				break;
+		} else {
+			memcpy(buffer, tmp + off * bs, cnt * bs);
+		}
+
+		blknr += cnt;
+		blkcnt -= cnt;
+		buffer += cnt * bs;
+		total += cnt;
 	}
-	ret = blkcnt;
-out:
+
 	free(tmp);
-	return ret;
+	return total;
 }
 
 static ulong blkmap_linear_read(struct blkmap *bm, struct blkmap_slice *bms,
