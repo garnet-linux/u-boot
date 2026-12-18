@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0+
 /* Fill the button boot menu from the labels in extlinux.conf */
 #include <blk.h>
+#include <blkmap.h>
 #include <command.h>
+#include <memalign.h>
+#include <dm.h>
 #include <env.h>
 #include <fs.h>
 #include <malloc.h>
@@ -15,6 +18,7 @@
 #define MAX	16
 #define ENVMAX	32
 #define MAXDEV	8	/* UFS exposes each LUN as a SCSI device */
+#define MAXNEST	2	/* how deep to follow a GPT inside a partition */
 
 /* Return the text after keyword (any case) if the line starts with it */
 static char *keyword(char *line, const char *word)
@@ -54,27 +58,80 @@ static void save_fixed(void)
 	}
 }
 
-/* Find the first partition on any device of this interface that has CONF */
-static int find_conf(const char *ifname, char *devpart, int len)
+/* Does this partition itself start with a GPT (header is in its 2nd block)? */
+static bool nested_gpt(struct blk_desc *desc, struct disk_partition *info)
 {
+	ALLOC_CACHE_ALIGN_BUFFER(u8, hdr, desc->blksz);
+
+	return info->size > 34 && blk_dread(desc, info->start + 1, 1, hdr) == 1 &&
+	       !memcmp(hdr, "EFI PART", 8);
+}
+
+/*
+ * Depth-first search for CONF on desc: try each partition's filesystem, and
+ * if the partition holds another GPT, map it as a blkmap device and scan that.
+ * On success ifname/devpart name the partition to load from.
+ */
+static int scan_desc(struct blk_desc *desc, const char *ifname, int depth,
+		     const char **found_if, char *devpart, int len)
+{
+	static int nr;
 	struct disk_partition info;
+	int part;
+
+	for (part = 1; part <= MAX_SEARCH_PARTITIONS; part++) {
+		if (part_get_info(desc, part, &info))
+			continue;
+
+		if (!fs_set_blk_dev_with_part(desc, part) && fs_exists(CONF)) {
+			*found_if = ifname;
+			snprintf(devpart, len, "%x:%x", desc->devnum, part);
+			return 0;
+		}
+
+		if (IS_ENABLED(CONFIG_BLKMAP) && depth < MAXNEST &&
+		    nested_gpt(desc, &info)) {
+			struct udevice *dev;
+			struct blkmap *bm;
+			char label[16];
+			int ret = -ENOENT;
+
+			snprintf(label, sizeof(label), "extmenu%d", nr++);
+			if (blkmap_create(label, &dev))
+				continue;
+
+			if (!blkmap_map_linear(dev, 0, info.size, desc->bdev,
+					       info.start)) {
+				struct blk_desc *sub;
+
+				bm = dev_get_plat(dev);
+				sub = dev_get_uclass_plat(bm->blk);
+				part_init(sub);
+				ret = scan_desc(sub, "blkmap", depth + 1,
+						found_if, devpart, len);
+			}
+
+			if (!ret)
+				return 0;
+
+			blkmap_destroy(dev);
+		}
+	}
+
+	return -ENOENT;
+}
+
+/* Find the first partition on any device of this interface that has CONF */
+static int find_conf(const char *ifname, const char **found_if, char *devpart,
+		     int len)
+{
 	struct blk_desc *desc;
-	int dev, part;
+	int dev;
 
 	for (dev = 0; dev < MAXDEV; dev++) {
 		desc = blk_get_dev(ifname, dev);
-		if (!desc)
-			continue;
-
-		for (part = 1; part <= MAX_SEARCH_PARTITIONS; part++) {
-			if (part_get_info(desc, part, &info) ||
-			    fs_set_blk_dev_with_part(desc, part) ||
-			    !fs_exists(CONF))
-				continue;
-
-			snprintf(devpart, len, "%x:%x", dev, part);
+		if (desc && !scan_desc(desc, ifname, 0, found_if, devpart, len))
 			return 0;
-		}
 	}
 
 	return -ENOENT;
@@ -89,7 +146,7 @@ static int do_extmenu(struct cmd_tbl *cmdtp, int flag, int argc,
 	bool top[MAX], all_top = false;
 	int i, n = 0, out = 0, first = 0, pass;
 	char val[256], found[16] = "";
-	const char *devpart = found;
+	const char *devpart = found, *ifname = argv[1];
 	ulong size = 0;
 	void *file;
 
@@ -98,12 +155,12 @@ static int do_extmenu(struct cmd_tbl *cmdtp, int flag, int argc,
 
 	if (argc == 3)
 		devpart = argv[2];
-	else if (!find_conf(argv[1], found, sizeof(found)))
-		printf("Found " CONF " on %s %s\n", argv[1], found);
+	else if (!find_conf(argv[1], &ifname, found, sizeof(found)))
+		printf("Found " CONF " on %s %s\n", ifname, found);
 
 	if (*devpart) {
 		snprintf(cmd, sizeof(cmd), "load %s %s ${scriptaddr} " CONF,
-			 argv[1], devpart);
+			 ifname, devpart);
 		if (!run_command(cmd, 0))
 			size = min_t(ulong, env_get_hex("filesize", 0),
 				     sizeof(buf) - 1);
@@ -167,7 +224,7 @@ static int do_extmenu(struct cmd_tbl *cmdtp, int flag, int argc,
 
 			snprintf(val, sizeof(val),
 				 "%s=setenv pxe_label_override %s; sysboot %s %s any ${scriptaddr} " CONF "; pause",
-				 title[j], label[j], argv[1], devpart);
+				 title[j], label[j], ifname, devpart);
 			entry(out++, val);
 		}
 	}
